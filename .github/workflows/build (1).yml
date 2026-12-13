@@ -1,0 +1,55 @@
+name: Build QuantumOS ISO
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Derleme betigini hazirla
+        run: |
+          cat > build.sh << 'SCRIPT'
+          set -ex
+          apt-get update
+          apt-get install -y live-build debootstrap
+          mkdir -p config/package-lists config/includes.chroot/etc
+          cat > config/package-lists/quantumos.list.chroot << 'EOF'
+          task-xfce-desktop
+          firefox-esr
+          flatpak
+          gnome-software
+          gnome-software-plugin-flatpak
+          network-manager-gnome
+          live-boot
+          live-config
+          calamares
+          calamares-settings-debian
+          EOF
+          cat > config/includes.chroot/etc/os-release << 'EOF'
+          PRETTY_NAME="QuantumOS 1.0"
+          NAME="QuantumOS"
+          VERSION="1.0"
+          ID=quantumos
+          ID_LIKE=debian
+          HOME_URL="https://quantumos.example"
+          EOF
+          lb config --distribution bookworm \
+            --archive-areas "main contrib non-free non-free-firmware" \
+            --binary-images iso-hybrid \
+            --bootloaders "grub-efi,syslinux" \
+            --iso-volume "QuantumOS" \
+            --debian-installer none
+          lb build
+          SCRIPT
+
+      - name: Debian konteynerinde derle
+        run: |
+          docker run --rm --privileged -v "$PWD":/work -w /work debian:bookworm bash build.sh
+
+      - name: ISO yukle
+        uses: actions/upload-artifact@v4
+        with:
+          name: QuantumOS-ISO
+          path: "*.iso"
